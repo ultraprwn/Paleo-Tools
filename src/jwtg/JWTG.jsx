@@ -4,6 +4,8 @@ import { BUNDLED_CSV } from "../data/jwtgCsv.js";
 import { compileFormula, evaluateBoolean } from "../shared/parsers.js";
 import { ChipList } from "../shared/ChipList.jsx";
 import { findCreatureByName, jwtgRowId, parseCSV, splitPipeList, stripDnaSuffix } from "../shared/utils.js";
+import { BattleSimModal } from "./BattleSimModal.jsx";
+import { HybridTreeModal } from "./HybridTreeModal.jsx";
 
 const RARITIES = new Set(["COMMON","RARE","SUPER RARE","LEGENDARY","VIP","TOURNAMENT","STAR","SUPER STAR","BOSS","TOY"]);
 const ARENAS   = new Set(["JURASSIC","AQUATIC","CENOZOIC"]);
@@ -961,6 +963,8 @@ export function JWTGScreen({onBack,P,onDbEvent})
   const [topN,setTopN]         = useState(0);
   const [scrollTarget,setScrollTarget] = useState(null);
   const [formTarget,setFormTarget] = useState(null); // null=closed, "new"=add mode, or a row array to edit
+  const [treeTarget,setTreeTarget] = useState(null); // null=closed, string=creature name
+  const [battleTarget,setBattleTarget] = useState(null); // null=closed, string=initial creature name
   // Jump to a creature named in an Ingredients/Hybrids chip: clear the view-narrowing filters
   // (search/favorites/top-N) so it's visible, auto-expand it, and scroll it into view. Criteria
   // filtering is left alone since that's a deliberate part of the current ranking, not just a
@@ -1211,10 +1215,20 @@ export function JWTGScreen({onBack,P,onDbEvent})
           <p style={{margin:0,fontSize:"13px",fontWeight:"bold",color:P.accent,letterSpacing:"2px"}}>JW: THE GAME</p>
           <p style={{margin:0,fontSize:"10px",color:P.dim}}>Creature Ranking Calculator</p>
         </div>
-        <button onClick={()=>setFormTarget("new")} title="Add creature to database"
-          style={{position:"absolute",top:"12px",right:"14px",width:"30px",height:"30px",borderRadius:"50%",background:P.accent,color:P.bg,border:"none",fontSize:"18px",fontWeight:"bold",cursor:"pointer",display:"flex",alignItems:"center",justifyContent:"center",lineHeight:1}}>
-          +
-        </button>
+        <div style={{marginLeft:"auto",display:"flex",alignItems:"center",gap:"8px"}}>
+          <button onClick={()=>setTreeTarget(expanded||"INDORAPTOR")} title="Open Hybrid / Ingredient Tree"
+            style={{background:P.surface,border:`1px solid ${P.border}`,color:P.header,padding:"6px 10px",borderRadius:"4px",fontFamily:"inherit",fontSize:"10px",letterSpacing:"1px",cursor:"pointer"}}>
+            TREE
+          </button>
+          <button onClick={()=>setBattleTarget(expanded||"INDORAPTOR")} title="Open PvE / PvP Battle Simulator"
+            style={{background:P.surface,border:`1px solid ${P.border}`,color:P.header,padding:"6px 10px",borderRadius:"4px",fontFamily:"inherit",fontSize:"10px",letterSpacing:"1px",cursor:"pointer"}}>
+            BATTLE
+          </button>
+          <button onClick={()=>setFormTarget("new")} title="Add creature to database"
+            style={{width:"30px",height:"30px",borderRadius:"50%",background:P.accent,color:P.bg,border:"none",fontSize:"18px",fontWeight:"bold",cursor:"pointer",display:"flex",alignItems:"center",justifyContent:"center",lineHeight:1}}>
+            +
+          </button>
+        </div>
       </div>
 
       <div style={C.card}>
@@ -1299,14 +1313,26 @@ export function JWTGScreen({onBack,P,onDbEvent})
                       <tr>
                         <td colSpan={3} style={{padding:0}}>
                           <div style={C.expBox}>
+                            <div style={{display:"flex",flexWrap:"wrap",gap:"8px",marginBottom:"12px"}}>
+                              {r.score==null && (
+                                <button onClick={()=>setFormTarget({row:r.row,isBundled:!customNames.has(r.name.trim().toUpperCase())})}
+                                  style={{background:"none",border:`1px solid ${P.accent}`,color:P.accent,padding:"6px 12px",borderRadius:"4px",fontFamily:"inherit",fontSize:"10px",letterSpacing:"1px",cursor:"pointer"}}>
+                                  &#9998; {customNames.has(r.name.trim().toUpperCase())?"EDIT CUSTOM ENTRY":overriddenNames.has(r.name.trim().toUpperCase())?"EDIT STATS (MODIFIED)":"EDIT STATS"}
+                                </button>
+                              )}
+                              <button onClick={()=>setTreeTarget(r.name)}
+                                style={{background:"none",border:`1px solid ${P.border}`,color:P.header,padding:"6px 12px",borderRadius:"4px",fontFamily:"inherit",fontSize:"10px",letterSpacing:"1px",cursor:"pointer"}}>
+                                HYBRID TREE
+                              </button>
+                              <button onClick={()=>setBattleTarget(r.name)}
+                                style={{background:"none",border:`1px solid ${P.border}`,color:P.header,padding:"6px 12px",borderRadius:"4px",fontFamily:"inherit",fontSize:"10px",letterSpacing:"1px",cursor:"pointer"}}>
+                                &#9876; BATTLE SIM
+                              </button>
+                            </div>
                             {r.score!=null ? (
                               <FormulaModeFields row={r.row} colMap={colMap} classCols={classCols} C={C} P={P}/>
                             ) : (
                               <>
-                                <button onClick={()=>setFormTarget({row:r.row,isBundled:!customNames.has(r.name.trim().toUpperCase())})}
-                                  style={{marginBottom:"12px",background:"none",border:`1px solid ${P.accent}`,color:P.accent,padding:"6px 12px",borderRadius:"4px",fontFamily:"inherit",fontSize:"10px",letterSpacing:"1px",cursor:"pointer"}}>
-                                  &#9998; {customNames.has(r.name.trim().toUpperCase())?"EDIT CUSTOM ENTRY":overriddenNames.has(r.name.trim().toUpperCase())?"EDIT STATS (MODIFIED)":"EDIT STATS"}
-                                </button>
                                 <div style={C.expGrid}>
                                   {headers.map((h,hi)=>{
                                     if(hi===colMap.NAME||longColSet.has(hi))
@@ -1374,6 +1400,26 @@ export function JWTGScreen({onBack,P,onDbEvent})
           onSave={formTarget!=="new"&&formTarget.isBundled?handleSaveOverride:handleSaveCreature}
           onDelete={formTarget!=="new"&&formTarget.isBundled?handleRevertOverride:handleDeleteCreature}
           onClose={()=>setFormTarget(null)}
+        />
+      )}
+      {treeTarget && (
+        <HybridTreeModal P={P} C={C}
+          rows={rows}
+          colMap={colMap}
+          longCols={longCols}
+          initialCreatureName={treeTarget}
+          onJumpToCreature={navigateToCreature}
+          onClose={()=>setTreeTarget(null)}
+        />
+      )}
+      {battleTarget && (
+        <BattleSimModal P={P} C={C}
+          rows={rows}
+          colMap={colMap}
+          classCols={classCols}
+          evoColIdx={longCols.EVOLUTIONS}
+          initialCreatureName={battleTarget}
+          onClose={()=>setBattleTarget(null)}
         />
       )}
       {goat&&(
